@@ -22,10 +22,10 @@ jobs:
         run: |
           source "$IDF_PATH/export.sh"
           idf.py --version
-      - name: Build for ESP32
+      - name: Build for ESP32-C3
         run: |
           source "$IDF_PATH/export.sh"
-          idf.py -DIDF_TARGET=esp32 -DSDKCONFIG="$PWD/build/sdkconfig" build
+          idf.py -DIDF_TARGET=esp32c3 -DSDKCONFIG="$PWD/build/sdkconfig" build
       - name: Collect firmware and flash files
         run: |
           mkdir -p artifacts/flash
@@ -39,6 +39,6 @@ jobs:
           done < build/flash-images.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: SolarPowerMeter-esp32
+          name: SolarPowerMeter-esp32c3
           if-no-files-found: error
           path: artifacts/
