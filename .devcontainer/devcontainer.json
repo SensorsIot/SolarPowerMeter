@@ -1,0 +1,7 @@
+{
+  "name": "SolarPowerMeter",
+  "image": "mcr.microsoft.com/devcontainers/base:bookworm",
+  "remoteUser": "vscode",
+  "workspaceFolder": "/workspaces/SolarPowerMeter",
+  "workspaceMount": "source=${localWorkspaceFolder},target=/workspaces/SolarPowerMeter,type=bind"
+}

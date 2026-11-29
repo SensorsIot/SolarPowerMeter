@@ -1,0 +1,31 @@
+name: Build firmware
+
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  firmware:
+    runs-on: ubuntu-latest
+    container: espressif/idf:v6.0.2
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build for ESP32
+        run: |
+          source "$IDF_PATH/export.sh"
+          idf.py -DIDF_TARGET=esp32 build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SolarPowerMeter-esp32
+          if-no-files-found: error
+          path: |
+            build/SolarPowerMeter.bin
+            build/SolarPowerMeter.elf
+            build/bootloader/bootloader.bin
+            build/partition_table/partition-table.bin
+            build/flash_args
+            build/flasher_args.json
