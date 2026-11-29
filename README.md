@@ -48,6 +48,7 @@ idf.py -p /dev/ttyACM0 flash monitor
 ```
 
 Use your board’s USB serial device in place of `/dev/ttyACM0` if it differs.
+To monitor an already-flashed meter, run `idf.py -p /dev/ttyACM0 monitor`. The serial console shows sensor identification, voltage, current, power, and errors.
 
 ## 📚 References
 
