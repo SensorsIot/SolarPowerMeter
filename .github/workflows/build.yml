@@ -13,19 +13,32 @@ jobs:
       run:
         shell: bash
     steps:
+      - name: Trust Git repositories in the CI container
+        run: git config --global --add safe.directory '*'
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Show ESP-IDF version
+        run: |
+          source "$IDF_PATH/export.sh"
+          idf.py --version
       - name: Build for ESP32
         run: |
           source "$IDF_PATH/export.sh"
-          idf.py -DIDF_TARGET=esp32 build
+          idf.py -DIDF_TARGET=esp32 -DSDKCONFIG="$PWD/build/sdkconfig" build
+      - name: Collect firmware and flash files
+        run: |
+          mkdir -p artifacts/flash
+          cp build/SolarPowerMeter.{bin,elf} artifacts/
+          cp build/sdkconfig artifacts/sdkconfig.generated
+          cp build/flash_args artifacts/flash/
+          awk '$1 ~ /^0x/ {print $2}' build/flash_args > build/flash-images.txt
+          test -s build/flash-images.txt
+          while IFS= read -r image; do
+            install -D "build/$image" "artifacts/flash/$image"
+          done < build/flash-images.txt
       - uses: actions/upload-artifact@v4
         with:
           name: SolarPowerMeter-esp32
           if-no-files-found: error
-          path: |
-            build/SolarPowerMeter.bin
-            build/SolarPowerMeter.elf
-            build/bootloader/bootloader.bin
-            build/partition_table/partition-table.bin
-            build/flash_args
-            build/flasher_args.json
+          path: artifacts/
