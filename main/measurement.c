@@ -81,6 +81,7 @@ static void measurement_task(void *arg)
             sample.power = sample.voltage * sample.current;
             if (isfinite(sample.voltage) && isfinite(sample.current) && isfinite(sample.power)) {
                 meter_submit_measurement(&sample);
+                ESP_LOGI(TAG, "%.3f V  %.3f A  %.3f W", sample.voltage, sample.current, sample.power);
             } else {
                 ESP_LOGW(TAG, "Calibration produced an out-of-range reading");
             }

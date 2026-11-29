@@ -31,6 +31,7 @@ static SemaphoreHandle_t runtime_lock;
 static SemaphoreHandle_t calibration_lock;
 static esp_mqtt_client_handle_t mqtt;
 static atomic_bool wifi_ready;
+static atomic_bool wifi_associated;
 static atomic_bool wifi_rejected;
 static atomic_bool mqtt_ready;
 static atomic_bool mqtt_rejected;
@@ -78,9 +79,12 @@ static void wifi_event(void *arg, esp_event_base_t base, int32_t event, void *da
 {
     if (base == IP_EVENT && event == IP_EVENT_STA_GOT_IP) {
         atomic_store(&wifi_ready, true);
+    } else if (base == WIFI_EVENT && event == WIFI_EVENT_STA_CONNECTED) {
+        atomic_store(&wifi_associated, true);
     } else if (base == WIFI_EVENT && event == WIFI_EVENT_STA_DISCONNECTED) {
         wifi_event_sta_disconnected_t *reason = data;
         atomic_store(&wifi_ready, false);
+        atomic_store(&wifi_associated, false);
         atomic_fetch_add(&mqtt_session, 1);
         if (reason->reason == WIFI_REASON_AUTH_FAIL || reason->reason == WIFI_REASON_4WAY_HANDSHAKE_TIMEOUT) {
             atomic_store(&wifi_rejected, true);
@@ -150,15 +154,14 @@ static esp_err_t start_mqtt(const meter_config_t *config, bool validating)
     return result;
 }
 
-static esp_err_t start_wifi(const meter_config_t *config)
+static esp_err_t configure_wifi(const meter_config_t *config)
 {
     wifi_config_t station = {0};
     memcpy(station.sta.ssid, config->ssid, strlen(config->ssid));
     memcpy(station.sta.password, config->wifi_password, strlen(config->wifi_password));
     atomic_store(&wifi_ready, false);
     atomic_store(&wifi_rejected, false);
-    esp_err_t result = esp_wifi_set_config(WIFI_IF_STA, &station);
-    return result == ESP_OK ? esp_wifi_connect() : result;
+    return esp_wifi_set_config(WIFI_IF_STA, &station);
 }
 
 static void open_setup(void)
@@ -255,6 +258,8 @@ void app_main(void)
     meter_mode_t mode = saved.ssid[0] ? RUN : SETUP;
     if (mode == SETUP) {
         open_setup();
+    } else {
+        ESP_ERROR_CHECK(configure_wifi(&saved));
     }
     while (true) {
         TickType_t now = xTaskGetTickCount();
@@ -270,7 +275,7 @@ void app_main(void)
                 attempt_started = xTaskGetTickCount();
                 last_retry = attempt_started;
                 portal_set_status("Testing Wi-Fi…");
-                if (start_wifi(&candidate) == ESP_OK) {
+                if (configure_wifi(&candidate) == ESP_OK && esp_wifi_connect() == ESP_OK) {
                     mode = CHECK_WIFI;
                 } else {
                     validation_failed("Wi-Fi connection could not start.");
@@ -290,7 +295,7 @@ void app_main(void)
             } else if (atomic_load(&wifi_rejected) || now - attempt_started >= pdMS_TO_TICKS(30000)) {
                 validation_failed("Wi-Fi connection failed. Check the network name and password.");
                 mode = SETUP;
-            } else if (now - last_retry >= retry_interval) {
+            } else if (!atomic_load(&wifi_associated) && now - last_retry >= retry_interval) {
                 esp_wifi_connect();
                 last_retry = now;
             }
@@ -326,8 +331,13 @@ void app_main(void)
                     stop_mqtt();
                 }
                 if (now - last_retry >= retry_interval) {
-                    start_wifi(&saved);
-                    last_retry = now;
+                    if (!atomic_load(&wifi_associated)) {
+                        esp_wifi_connect();
+                        last_retry = now;
+                    } else if (now - last_retry >= pdMS_TO_TICKS(20000)) {
+                        esp_wifi_disconnect();
+                        last_retry = now;
+                    }
                 }
             } else if (!mqtt && now - last_retry >= retry_interval) {
                 if (start_mqtt(&saved, false) == ESP_OK) {
