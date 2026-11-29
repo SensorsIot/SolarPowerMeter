@@ -2,9 +2,25 @@
 #include "esp_http_server.h"
 #include "esp_log.h"
 #include "meter.h"
+#include "web_assets.h"
 
 extern const char dashboard_html_start[] asm("_binary_dashboard_html_start");
+extern const char favicon_start[] asm("_binary_favicon_png_start");
+extern const char favicon_end[] asm("_binary_favicon_png_end");
 static httpd_handle_t server;
+
+static esp_err_t send_favicon(httpd_req_t *request)
+{
+    httpd_resp_set_type(request, "image/png");
+    httpd_resp_set_hdr(request, "Cache-Control", "public, max-age=86400");
+    return httpd_resp_send(request, favicon_start, favicon_end - favicon_start);
+}
+
+const httpd_uri_t meter_favicon_uri = {
+    .uri = "/favicon.png",
+    .method = HTTP_GET,
+    .handler = send_favicon,
+};
 
 static esp_err_t show_dashboard(httpd_req_t *request)
 {
@@ -78,6 +94,7 @@ void dashboard_start(void)
     ESP_ERROR_CHECK(httpd_start(&server, &config));
     const httpd_uri_t routes[] = {
         {.uri = "/", .method = HTTP_GET, .handler = show_dashboard},
+        meter_favicon_uri,
         {.uri = "/api/reading", .method = HTTP_GET, .handler = send_reading},
         {.uri = "/api/calibration", .method = HTTP_GET, .handler = send_calibration},
         {.uri = "/api/calibration", .method = HTTP_PUT, .handler = save_calibration},

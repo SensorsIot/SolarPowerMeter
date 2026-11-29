@@ -12,6 +12,7 @@
 #include "freertos/task.h"
 #include "lwip/sockets.h"
 #include "meter.h"
+#include "web_assets.h"
 
 #define SETUP_URL "http://192.168.20.1/"
 #define FORM_LIMIT 4096
@@ -319,6 +320,7 @@ void portal_start(const meter_config_t *saved)
     config.open_fn = accept_setup_client;
     ESP_ERROR_CHECK(httpd_start(&server, &config));
     const httpd_uri_t routes[] = {
+        meter_favicon_uri,
         {.uri = "/settings", .method = HTTP_GET, .handler = send_settings},
         {.uri = "/settings", .method = HTTP_POST, .handler = receive_settings},
         {.uri = "/status", .method = HTTP_GET, .handler = send_status},
