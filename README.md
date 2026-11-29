@@ -27,6 +27,8 @@ For calibration, compare the reported readings with your reference meter and adj
 
 Open the meter’s LAN address in your browser to see the latest voltage, current, and power. The USB serial log shows the LAN address when Wi-Fi connects. Use the page’s **Calibration** form to change the gains and offsets during normal operation. Changes are saved across restarts.
 
+Look for `solarpowermeter` in the router’s DHCP client list or `SOLARPOWERMETER` in a network scanner that reads NetBIOS names.
+
 Subscribe to `solar-power-meter/telemetry` on your broker, or to the topic you chose in setup. Each message contains volts, amps, and watts from one measurement cycle.
 
 ```json

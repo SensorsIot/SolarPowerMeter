@@ -12,12 +12,15 @@
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "lwip/ip4_addr.h"
+#include "lwip/apps/netbiosns.h"
+#include "lwip/tcpip.h"
 #include "mqtt_client.h"
 #include "nvs.h"
 #include "nvs_flash.h"
 #include "meter.h"
 
 static const char *TAG = "SolarPowerMeter";
+static const char *LAN_HOSTNAME = "solarpowermeter";
 static const meter_config_t defaults = {
     .topic = "solar-power-meter/telemetry",
     .port = 1883,
@@ -246,6 +249,12 @@ static bool setup_pressed(void)
     return false;
 }
 
+static void start_netbios(void *arg)
+{
+    netbiosns_set_name(LAN_HOSTNAME);
+    netbiosns_init();
+}
+
 void app_main(void)
 {
     ESP_ERROR_CHECK(nvs_flash_init());
@@ -273,7 +282,8 @@ void app_main(void)
     ESP_ERROR_CHECK(gpio_config(&boot_button));
     ESP_ERROR_CHECK(esp_netif_init());
     ESP_ERROR_CHECK(esp_event_loop_create_default());
-    esp_netif_create_default_wifi_sta();
+    esp_netif_t *station = esp_netif_create_default_wifi_sta();
+    ESP_ERROR_CHECK(esp_netif_set_hostname(station, LAN_HOSTNAME));
     esp_netif_t *ap = esp_netif_create_default_wifi_ap();
     esp_err_t dhcp_status = esp_netif_dhcps_stop(ap);
     if (dhcp_status != ESP_ERR_ESP_NETIF_DHCP_ALREADY_STOPPED) ESP_ERROR_CHECK(dhcp_status);
@@ -292,6 +302,7 @@ void app_main(void)
     ESP_ERROR_CHECK(esp_wifi_set_storage(WIFI_STORAGE_RAM));
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
     ESP_ERROR_CHECK(esp_wifi_start());
+    ESP_ERROR_CHECK(tcpip_callback(start_netbios, NULL) == ERR_OK ? ESP_OK : ESP_FAIL);
     // Keep the mains/USB-powered meter listening for access point beacons.
     ESP_ERROR_CHECK(esp_wifi_set_ps(WIFI_PS_NONE));
 
