@@ -117,6 +117,7 @@ static void wifi_event(void *arg, esp_event_base_t base, int32_t event, void *da
         atomic_store(&wifi_associated, true);
     } else if (base == WIFI_EVENT && event == WIFI_EVENT_STA_DISCONNECTED) {
         wifi_event_sta_disconnected_t *reason = data;
+        ESP_LOGW(TAG, "Wi-Fi disconnected (reason %u)", (unsigned)reason->reason);
         atomic_store(&wifi_ready, false);
         atomic_store(&wifi_associated, false);
         atomic_fetch_add(&mqtt_session, 1);
@@ -190,7 +191,10 @@ static esp_err_t start_mqtt(const meter_config_t *config, bool validating)
 
 static esp_err_t configure_wifi(const meter_config_t *config)
 {
-    wifi_config_t station = {0};
+    wifi_config_t station = {
+        .sta.scan_method = WIFI_ALL_CHANNEL_SCAN,
+        .sta.sort_method = WIFI_CONNECT_AP_BY_SIGNAL,
+    };
     memcpy(station.sta.ssid, config->ssid, strlen(config->ssid));
     memcpy(station.sta.password, config->wifi_password, strlen(config->wifi_password));
     atomic_store(&wifi_ready, false);
@@ -290,7 +294,6 @@ void app_main(void)
     ESP_ERROR_CHECK(esp_wifi_start());
     // Keep the mains/USB-powered meter listening for access point beacons.
     ESP_ERROR_CHECK(esp_wifi_set_ps(WIFI_PS_NONE));
-    ESP_ERROR_CHECK(esp_wifi_set_bandwidth(WIFI_IF_STA, WIFI_BW20));
 
     measurement_start();
     ESP_ERROR_CHECK(xTaskCreate(publish_task, "publish", 4096, NULL, 4, NULL) == pdPASS
