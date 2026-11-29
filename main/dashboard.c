@@ -17,7 +17,7 @@ static esp_err_t send_favicon(httpd_req_t *request)
 }
 
 const httpd_uri_t meter_favicon_uri = {
-    .uri = "/favicon.png",
+    .uri = "/favicon-sun.png",
     .method = HTTP_GET,
     .handler = send_favicon,
 };
