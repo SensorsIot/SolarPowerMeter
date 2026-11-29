@@ -4,7 +4,7 @@
 
 ## 1. System overview
 
-SolarPowerMeter measures the output of a solar panel and publishes voltage, current, and instantaneous power to an MQTT broker on the local network. The operator configures the meter from a browser connected to its temporary setup Wi-Fi network.
+SolarPowerMeter measures the output of a solar panel and publishes voltage, current, and instantaneous power to an MQTT broker on the local network. The operator configures network settings from the temporary setup Wi-Fi network and can view readings and edit calibration from the meter’s LAN address during normal operation.
 
 The first release covers measurement, live telemetry, setup, editable field calibration, and automatic connection recovery. Accumulated energy is outside this release.
 
@@ -86,7 +86,7 @@ A GPIO9 hold while Setup or Validating setup is active requires no mode change. 
 | FR-SET-08 | After candidate Wi-Fi connects, the portal shall allow at most 15 seconds from the start of the candidate MQTT attempt for the broker connection. | **Bench.** Use valid Wi-Fi and a broker endpoint that does not respond. Capture the MQTT attempt start and timeout. The deadline is 15 seconds. |
 | FR-SET-09 | The portal shall report an explicit connection failure when it receives it, without waiting for the validation deadline. | **Bench.** Use a broker that immediately rejects candidate credentials. Confirm the portal reports the rejection before the MQTT timeout. |
 
-### 8. MQTT interface
+### 8. MQTT and LAN interfaces
 
 | ID | Requirement | Verification contract |
 | --- | --- | --- |
@@ -100,6 +100,11 @@ A GPIO9 hold while Setup or Validating setup is active requires no mode change. 
 ```json
 {"voltage_v": 27.1, "current_a": 12.4, "power_w": 336.04}
 ```
+
+| ID | Requirement | Verification contract |
+| --- | --- | --- |
+| FR-WEB-01 | The meter shall serve a browser page at its LAN address that shows the latest successful voltage, current, and power reading and its age. | **Bench.** Open the meter’s LAN address and vary the sensor input. Observe that the values refresh without reloading the page and continue to update when the MQTT broker is unavailable. |
+| FR-WEB-02 | The LAN page shall let the operator edit and save the same voltage and current gains used by the setup portal. | **Bench.** Open the meter’s LAN page, save valid gains, and verify the next measurement uses them. Restart and confirm both saved values persist. Submit an invalid gain and confirm the saved values are preserved. |
 
 ## Part C — Foundation and transport (L0)
 

@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SolarPowerMeter</title>
+<style>
+  * { box-sizing: border-box; }
+  body { max-width: 47rem; margin: 3rem auto; padding: 0 1.25rem; background: #f4f8f5;
+         color: #162c24; font: 1rem system-ui, sans-serif; }
+  h1 { margin-bottom: 1.5rem; font-size: clamp(2rem, 7vw, 3rem); }
+  h2 { margin-top: 0; font-size: 1.2rem; }
+  dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .75rem; }
+  dl > div, section { border: 1px solid #c9dbd0; border-radius: .9rem; background: white; padding: 1rem; }
+  dd { margin: .45rem 0 0; font-size: 1.55rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+  section { margin-top: 1.5rem; }
+  .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: 1rem; }
+  label { display: block; }
+  input, button { font: inherit; padding: .6rem .75rem; border-radius: .4rem; }
+  input { width: 100%; margin-top: .35rem; border: 1px solid #769386; }
+  button { margin-top: 1rem; border: 0; background: #17583d; color: white; }
+  button:disabled { opacity: .6; }
+  #save-status, #reading-status { min-height: 1.4em; color: #354d42; }
+</style>
+<main>
+  <h1>☀️ SolarPowerMeter</h1>
+  <dl aria-label="Live readings">
+    <div><dt>Voltage</dt><dd id="voltage">—</dd></div>
+    <div><dt>Current</dt><dd id="current">—</dd></div>
+    <div><dt>Power</dt><dd id="power">—</dd></div>
+  </dl>
+  <p id="reading-status" role="status">Waiting for a reading…</p>
+  <section>
+    <h2>Calibration</h2>
+    <form id="calibration">
+      <div class="fields">
+        <label>Voltage gain <input name="voltage_gain" type="number" step="any" required></label>
+        <label>Current gain <input name="current_gain" type="number" step="any" required></label>
+      </div>
+      <button id="save" disabled>Save calibration</button>
+    </form>
+    <p id="save-status" role="status"></p>
+  </section>
+</main>
+<script>
+const form = document.getElementById('calibration');
+const save = document.getElementById('save');
+const saveStatus = document.getElementById('save-status');
+const readingStatus = document.getElementById('reading-status');
+
+async function refresh() {
+  try {
+    const response = await fetch('/api/reading', {cache: 'no-store', signal: AbortSignal.timeout(3000)});
+    if (!response.ok) throw new Error();
+    const reading = await response.json();
+    if (!reading) {
+      readingStatus.textContent = 'Waiting for a reading…';
+      return;
+    }
+    document.getElementById('voltage').textContent = reading.voltage_v.toFixed(3) + ' V';
+    document.getElementById('current').textContent = reading.current_a.toFixed(3) + ' A';
+    document.getElementById('power').textContent = reading.power_w.toFixed(3) + ' W';
+    readingStatus.textContent = 'Last reading ' + reading.age_s + ' s ago';
+  } catch {
+    readingStatus.textContent = 'Meter unavailable. Retrying…';
+  } finally {
+    setTimeout(refresh, 2000);
+  }
+}
+refresh();
+
+fetch('/api/calibration').then(response => {
+  if (!response.ok) throw new Error();
+  return response.json();
+}).then(gains => {
+  form.elements.voltage_gain.value = gains.voltage_gain;
+  form.elements.current_gain.value = gains.current_gain;
+  save.disabled = false;
+}).catch(() => { saveStatus.textContent = 'Could not load the saved gains. Reload the page to try again.'; });
+
+form.addEventListener('submit', async event => {
+  event.preventDefault();
+  save.disabled = true;
+  try {
+    const response = await fetch('/api/calibration', {
+      method: 'PUT', body: new URLSearchParams(new FormData(form))
+    });
+    saveStatus.textContent = await response.text();
+  } catch {
+    saveStatus.textContent = 'Could not reach the meter. Check the connection and try again.';
+  } finally {
+    save.disabled = false;
+  }
+});
+</script>
+</html>

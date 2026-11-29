@@ -27,6 +27,12 @@ typedef struct {
 void measurement_start(void);
 unsigned meter_measurement_settings(double *voltage_gain, double *current_gain);
 void meter_submit_measurement(const measurement_t *measurement);
+bool meter_latest_reading(measurement_t *reading, unsigned *age_seconds);
+esp_err_t meter_save_gains(double voltage_gain, double current_gain);
+bool meter_parse_gain(const char *body, const char *field, double *gain);
+
+void dashboard_start(void);
+void dashboard_stop(void);
 
 void portal_start(const meter_config_t *saved);
 void portal_stop(void);

@@ -66,7 +66,7 @@ static bool form_value(const char *body, const char *name, char *output, size_t 
     return false;
 }
 
-static bool valid_gain(const char *body, const char *field, double *gain)
+bool meter_parse_gain(const char *body, const char *field, double *gain)
 {
     char value[64];
     if (!form_value(body, field, value, sizeof(value)) || !value[0] ||
@@ -107,8 +107,8 @@ static const char *parse_submission(const char *body, meter_config_t *settings)
         return "Enter a topic without MQTT wildcards.";
     }
 
-    bool voltage_ok = valid_gain(body, "voltage_gain", &settings->voltage_gain);
-    bool current_ok = valid_gain(body, "current_gain", &settings->current_gain);
+    bool voltage_ok = meter_parse_gain(body, "voltage_gain", &settings->voltage_gain);
+    bool current_ok = meter_parse_gain(body, "current_gain", &settings->current_gain);
     if (!voltage_ok && !current_ok) return "Voltage gain and current gain must be finite positive decimals.";
     if (!voltage_ok) return "Voltage gain must be a finite positive decimal.";
     if (!current_ok) return "Current gain must be a finite positive decimal.";

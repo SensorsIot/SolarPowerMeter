@@ -37,6 +37,9 @@ static atomic_bool mqtt_ready;
 static atomic_bool mqtt_rejected;
 static atomic_uint mqtt_session = 1;
 static bool publish_enabled;
+static measurement_t latest_reading;
+static TickType_t latest_reading_time;
+static bool has_reading;
 
 typedef enum { SETUP, CHECK_WIFI, CHECK_MQTT, SETUP_COMPLETE, RUN } meter_mode_t;
 
@@ -52,7 +55,41 @@ unsigned meter_measurement_settings(double *voltage_gain, double *current_gain)
 
 void meter_submit_measurement(const measurement_t *measurement)
 {
+    xSemaphoreTake(calibration_lock, portMAX_DELAY);
+    latest_reading = *measurement;
+    latest_reading_time = xTaskGetTickCount();
+    has_reading = true;
+    xSemaphoreGive(calibration_lock);
     xQueueOverwrite(readings, measurement);
+}
+
+bool meter_latest_reading(measurement_t *reading, unsigned *age_seconds)
+{
+    xSemaphoreTake(calibration_lock, portMAX_DELAY);
+    *reading = latest_reading;
+    *age_seconds = (xTaskGetTickCount() - latest_reading_time) / configTICK_RATE_HZ;
+    bool available = has_reading;
+    xSemaphoreGive(calibration_lock);
+    return available;
+}
+
+esp_err_t meter_save_gains(double voltage_gain, double current_gain)
+{
+    xSemaphoreTake(calibration_lock, portMAX_DELAY);
+    meter_config_t updated = saved;
+    updated.voltage_gain = voltage_gain;
+    updated.current_gain = current_gain;
+    esp_err_t result = nvs_set_blob(storage, "settings", &updated, sizeof(updated));
+    if (result == ESP_OK) {
+        result = nvs_commit(storage);
+    }
+    if (result == ESP_OK) {
+        saved.voltage_gain = voltage_gain;
+        saved.current_gain = current_gain;
+        atomic_fetch_add(&mqtt_session, 1);
+    }
+    xSemaphoreGive(calibration_lock);
+    return result;
 }
 
 static void publish_task(void *arg)
@@ -166,6 +203,7 @@ static esp_err_t configure_wifi(const meter_config_t *config)
 
 static void open_setup(void)
 {
+    dashboard_stop();
     stop_mqtt();
     esp_wifi_disconnect();
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_APSTA));
@@ -260,6 +298,7 @@ void app_main(void)
         open_setup();
     } else {
         ESP_ERROR_CHECK(configure_wifi(&saved));
+        dashboard_start();
     }
     while (true) {
         TickType_t now = xTaskGetTickCount();
@@ -328,6 +367,7 @@ void app_main(void)
             if (now - attempt_started >= pdMS_TO_TICKS(12000)) {
                 portal_stop();
                 ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
+                dashboard_start();
                 last_retry = xTaskGetTickCount() - retry_interval;
                 mode = RUN;
             }
