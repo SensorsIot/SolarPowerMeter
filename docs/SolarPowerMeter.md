@@ -18,6 +18,8 @@ The first release covers measurement, live telemetry, setup, editable field cali
 
 The INA226 measures the DC bus and the voltage drop across an external shunt. The Waveshare ESP32-C3-Zero converts the readings and sends them over Wi-Fi. The reference installation is approximately 27 V and uses a 50 A / 75 mV shunt with a nominal resistance of 1.5 mΩ.
 
+Two FreeRTOS tasks handle telemetry. The measurement task owns the INA226 and samples on the five-second schedule. It writes the complete, calibrated sample to a one-slot queue, replacing any sample still waiting there. The publishing task waits for that queue and sends samples from the active MQTT connection. A connection change invalidates any sample still waiting from the previous connection.
+
 ## 3. Implementation phases
 
 | Phase | Entry | Exit criterion |

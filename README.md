@@ -1,30 +1,31 @@
 # ☀️ SolarPowerMeter
 
-**See what your solar panel is producing, one MQTT message every five seconds.**
+**Live solar voltage, current, and power over MQTT.**
 
-SolarPowerMeter pairs a Waveshare ESP32-C3-Zero with an INA226 to measure DC voltage, current, and instantaneous power. The meter is designed to send all three readings to an MQTT broker on your local network.
+SolarPowerMeter uses a Waveshare ESP32-C3-Zero and an INA226 to measure a solar DC circuit. Every five seconds it sends one reading to your local MQTT broker. Configure Wi-Fi, MQTT, and calibration from a browser.
 
-> 🚧 **Project status:** The functional specification is available. The repository currently contains an ESP-IDF starter app. Measurement, setup, and MQTT telemetry are planned for the first firmware release.
+## 🔌 Hardware
 
-## 🔌 From panel to broker
-
-```text
-Solar DC bus + shunt  →  INA226  →  ESP32-C3-Zero  →  Wi-Fi  →  MQTT broker
-```
-
-| 🔧 Hardware | 📋 Design |
+| Component | Connection |
 | --- | --- |
-| Controller | Waveshare ESP32-C3-Zero |
-| Sensor | INA226 with default I²C address `0x40` |
-| I²C signals | SDA on GPIO4, SCL on GPIO3 |
+| Waveshare ESP32-C3-Zero | USB for power and flashing during setup |
+| INA226 | SDA → GPIO4, SCL → GPIO3, common logic ground, I²C address `0x40` |
 | External shunt | 50 A / 75 mV, nominally 1.5 mΩ |
-| Setup button | Onboard BOOT button (GPIO9) |
 
-## 📡 Live telemetry
+The table gives the digital connections. Use the INA226 module documentation for its supply, voltage-sense, and shunt connections. Bench-test the meter with a controlled DC source before connecting it to the solar installation.
 
-The meter will publish one JSON object containing volts, amps, and watts from the same measurement cycle.
+## 📲 Set up the meter
 
-**Default topic** `solar-power-meter/telemetry`
+1. On first boot, join **SolarPowerMeter Setup**. Open the captive portal or navigate to `http://192.168.20.1/`.
+2. Enter your Wi-Fi network and broker details. The MQTT port defaults to `1883`, and the topic defaults to `solar-power-meter/telemetry`.
+3. Select **Test and save**. The meter checks both connections before saving. If a check fails, the portal stays open and identifies the failed connection.
+4. Hold **BOOT** for three seconds while the meter is running to reopen setup. Re-enter the Wi-Fi and MQTT passwords when saving changes.
+
+For calibration, compare the reported readings with your reference meter and adjust **Voltage gain** and **Current gain** on the same setup screen. Both start at `1.0`. Power is calculated from the corrected voltage and current.
+
+## 📡 Read measurements
+
+Subscribe to `solar-power-meter/telemetry` on your broker, or to the topic you chose in setup. Each message contains volts, amps, and watts from one measurement cycle.
 
 ```json
 {
@@ -34,19 +35,23 @@ The meter will publish one JSON object containing volts, amps, and watts from th
 }
 ```
 
-The LAN broker defaults to port `1883`. Telemetry uses QoS 0 with retain disabled. After a Wi-Fi or broker outage, the meter will reconnect and resume with fresh readings.
+## 🛠️ Build and flash
 
-## 📲 Setup and calibration
+**GitHub Actions.** Run **Build firmware** from the Actions tab. Download the `SolarPowerMeter-esp32c3` artifact from the successful run. It includes the firmware, flash images, and `flash/flash_args` with the image offsets.
 
-1. On first boot, join the meter’s open setup Wi-Fi network and open the captive portal.
-2. Enter Wi-Fi and MQTT credentials, the broker address and port, and the telemetry topic. Voltage and current gains are editable on the same screen and each defaults to `1.0`.
-3. Save the settings. The portal will check both connections before saving. If a check fails, the portal stays open and identifies the failed connection.
+**Local build.** With ESP-IDF **v6.0.2** activated, run from the repository root:
 
-To change settings later, hold **BOOT for three seconds while the meter is running**.
+```sh
+idf.py set-target esp32c3
+idf.py build
+idf.py -p /dev/ttyACM0 flash monitor
+```
 
-## 🛠️ Development
+Use your board’s USB serial device in place of `/dev/ttyACM0` if it differs.
 
-The first release targets ESP32-C3 with ESP-IDF and GitHub Actions. The functional specification defines the operating states, configuration fields, and verification criteria.
+## 📚 References
 
-- 📘 [Functional specification](docs/SolarPowerMeter.md)
-- ⚙️ [GitHub Actions build workflow](.github/workflows/build.yml)
+- [SolarPowerMeter functional specification](docs/SolarPowerMeter.md)
+- [Waveshare ESP32-C3-Zero pinout](https://mischianti.org/waveshare-esp32-c3-zero-high-resolution-pinout-datasheet-and-specs/#pins)
+- [Texas Instruments INA226 datasheet](https://www.ti.com/lit/ds/symlink/ina226.pdf)
+- [GitHub Actions workflow](.github/workflows/build.yml)
