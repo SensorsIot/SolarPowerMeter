@@ -35,6 +35,8 @@
       <div class="fields">
         <label>Voltage gain <input name="voltage_gain" type="number" step="any" required></label>
         <label>Current gain <input name="current_gain" type="number" step="any" required></label>
+        <label>Voltage offset (V) <input name="voltage_offset" type="number" step="any" required></label>
+        <label>Current offset (A) <input name="current_offset" type="number" step="any" required></label>
       </div>
       <button id="save" disabled>Save calibration</button>
     </form>
@@ -71,11 +73,10 @@ refresh();
 fetch('/api/calibration').then(response => {
   if (!response.ok) throw new Error();
   return response.json();
-}).then(gains => {
-  form.elements.voltage_gain.value = gains.voltage_gain;
-  form.elements.current_gain.value = gains.current_gain;
+}).then(calibration => {
+  for (const [field, value] of Object.entries(calibration)) form.elements[field].value = value;
   save.disabled = false;
-}).catch(() => { saveStatus.textContent = 'Could not load the saved gains. Reload the page to try again.'; });
+}).catch(() => { saveStatus.textContent = 'Could not load the saved calibration. Reload the page to try again.'; });
 
 form.addEventListener('submit', async event => {
   event.preventDefault();

@@ -66,14 +66,32 @@ static bool form_value(const char *body, const char *name, char *output, size_t 
     return false;
 }
 
-bool meter_parse_gain(const char *body, const char *field, double *gain)
+static bool parse_decimal(const char *body, const char *field, double *number)
 {
     char value[64];
     if (!form_value(body, field, value, sizeof(value)) || !value[0] ||
         strspn(value, "+-0123456789.eE") != strlen(value)) return false;
     char *end;
-    *gain = strtod(value, &end);
-    return !*end && end != value && isfinite(*gain) && *gain > 0;
+    *number = strtod(value, &end);
+    return !*end && end != value && isfinite(*number);
+}
+
+const char *meter_parse_calibration(const char *body, meter_calibration_t *calibration)
+{
+    bool voltage_ok = parse_decimal(body, "voltage_gain", &calibration->voltage_gain) &&
+                      calibration->voltage_gain > 0;
+    bool current_ok = parse_decimal(body, "current_gain", &calibration->current_gain) &&
+                      calibration->current_gain > 0;
+    if (!voltage_ok && !current_ok) return "Voltage gain and current gain must be finite positive decimals.";
+    if (!voltage_ok) return "Voltage gain must be a finite positive decimal.";
+    if (!current_ok) return "Current gain must be a finite positive decimal.";
+
+    voltage_ok = parse_decimal(body, "voltage_offset", &calibration->voltage_offset);
+    current_ok = parse_decimal(body, "current_offset", &calibration->current_offset);
+    if (!voltage_ok && !current_ok) return "Voltage offset and current offset must be finite decimals.";
+    if (!voltage_ok) return "Voltage offset must be a finite decimal.";
+    if (!current_ok) return "Current offset must be a finite decimal.";
+    return NULL;
 }
 
 static const char *parse_submission(const char *body, meter_config_t *settings)
@@ -107,12 +125,7 @@ static const char *parse_submission(const char *body, meter_config_t *settings)
         return "Enter a topic without MQTT wildcards.";
     }
 
-    bool voltage_ok = meter_parse_gain(body, "voltage_gain", &settings->voltage_gain);
-    bool current_ok = meter_parse_gain(body, "current_gain", &settings->current_gain);
-    if (!voltage_ok && !current_ok) return "Voltage gain and current gain must be finite positive decimals.";
-    if (!voltage_ok) return "Voltage gain must be a finite positive decimal.";
-    if (!current_ok) return "Current gain must be a finite positive decimal.";
-    return NULL;
+    return meter_parse_calibration(body, &settings->calibration);
 }
 
 static esp_err_t receive_settings(httpd_req_t *request)
@@ -163,10 +176,12 @@ static esp_err_t send_field(httpd_req_t *request, const char *name, const char *
 
 static esp_err_t send_settings(httpd_req_t *request)
 {
-    char port[8], voltage_gain[32], current_gain[32];
+    char port[8], voltage_gain[32], current_gain[32], voltage_offset[32], current_offset[32];
     snprintf(port, sizeof(port), "%u", origin.port);
-    snprintf(voltage_gain, sizeof(voltage_gain), "%.17g", origin.voltage_gain);
-    snprintf(current_gain, sizeof(current_gain), "%.17g", origin.current_gain);
+    snprintf(voltage_gain, sizeof(voltage_gain), "%.17g", origin.calibration.voltage_gain);
+    snprintf(current_gain, sizeof(current_gain), "%.17g", origin.calibration.current_gain);
+    snprintf(voltage_offset, sizeof(voltage_offset), "%.17g", origin.calibration.voltage_offset);
+    snprintf(current_offset, sizeof(current_offset), "%.17g", origin.calibration.current_offset);
     httpd_resp_set_hdr(request, "Cache-Control", "no-store");
     httpd_resp_set_type(request, "text/plain");
     if (send_field(request, "ssid", origin.ssid) != ESP_OK ||
@@ -175,7 +190,9 @@ static esp_err_t send_settings(httpd_req_t *request)
         send_field(request, "topic", origin.topic) != ESP_OK ||
         send_field(request, "port", port) != ESP_OK ||
         send_field(request, "voltage_gain", voltage_gain) != ESP_OK ||
-        send_field(request, "current_gain", current_gain) != ESP_OK) return ESP_FAIL;
+        send_field(request, "current_gain", current_gain) != ESP_OK ||
+        send_field(request, "voltage_offset", voltage_offset) != ESP_OK ||
+        send_field(request, "current_offset", current_offset) != ESP_OK) return ESP_FAIL;
     return httpd_resp_send_chunk(request, NULL, 0);
 }
 

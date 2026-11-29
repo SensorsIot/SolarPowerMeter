@@ -6,6 +6,13 @@
 #include "esp_err.h"
 
 typedef struct {
+    double voltage_gain;
+    double current_gain;
+    double voltage_offset;
+    double current_offset;
+} meter_calibration_t;
+
+typedef struct {
     char ssid[33];
     char wifi_password[65];
     char broker[254];
@@ -13,8 +20,7 @@ typedef struct {
     char mqtt_password[129];
     char topic[129];
     uint16_t port;
-    double voltage_gain;
-    double current_gain;
+    meter_calibration_t calibration;
 } meter_config_t;
 
 typedef struct {
@@ -25,11 +31,11 @@ typedef struct {
 } measurement_t;
 
 void measurement_start(void);
-unsigned meter_measurement_settings(double *voltage_gain, double *current_gain);
+unsigned meter_measurement_settings(meter_calibration_t *calibration);
 void meter_submit_measurement(const measurement_t *measurement);
 bool meter_latest_reading(measurement_t *reading, unsigned *age_seconds);
-esp_err_t meter_save_gains(double voltage_gain, double current_gain);
-bool meter_parse_gain(const char *body, const char *field, double *gain);
+esp_err_t meter_save_calibration(const meter_calibration_t *calibration);
+const char *meter_parse_calibration(const char *body, meter_calibration_t *calibration);
 
 void dashboard_start(void);
 void dashboard_stop(void);

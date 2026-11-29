@@ -30,19 +30,21 @@ static esp_err_t send_reading(httpd_req_t *request)
     return httpd_resp_sendstr(request, response);
 }
 
-static esp_err_t send_gains(httpd_req_t *request)
+static esp_err_t send_calibration(httpd_req_t *request)
 {
-    double voltage_gain, current_gain;
-    char response[128];
-    meter_measurement_settings(&voltage_gain, &current_gain);
-    snprintf(response, sizeof(response), "{\"voltage_gain\":%.17g,\"current_gain\":%.17g}",
-             voltage_gain, current_gain);
+    meter_calibration_t calibration;
+    char response[192];
+    meter_measurement_settings(&calibration);
+    snprintf(response, sizeof(response),
+             "{\"voltage_gain\":%.17g,\"current_gain\":%.17g,\"voltage_offset\":%.17g,\"current_offset\":%.17g}",
+             calibration.voltage_gain, calibration.current_gain,
+             calibration.voltage_offset, calibration.current_offset);
     httpd_resp_set_hdr(request, "Cache-Control", "no-store");
     httpd_resp_set_type(request, "application/json");
     return httpd_resp_sendstr(request, response);
 }
 
-static esp_err_t save_gains(httpd_req_t *request)
+static esp_err_t save_calibration(httpd_req_t *request)
 {
     char body[256];
     if (!request->content_len || request->content_len >= sizeof(body)) {
@@ -58,19 +60,15 @@ static esp_err_t save_gains(httpd_req_t *request)
     }
     body[length] = '\0';
 
-    double voltage_gain, current_gain;
-    if (!meter_parse_gain(body, "voltage_gain", &voltage_gain)) {
-        return httpd_resp_send_err(request, HTTPD_400_BAD_REQUEST,
-                                   "Voltage gain must be a finite positive decimal.");
+    meter_calibration_t calibration;
+    const char *error = meter_parse_calibration(body, &calibration);
+    if (error) {
+        return httpd_resp_send_err(request, HTTPD_400_BAD_REQUEST, error);
     }
-    if (!meter_parse_gain(body, "current_gain", &current_gain)) {
-        return httpd_resp_send_err(request, HTTPD_400_BAD_REQUEST,
-                                   "Current gain must be a finite positive decimal.");
-    }
-    if (meter_save_gains(voltage_gain, current_gain) != ESP_OK) {
+    if (meter_save_calibration(&calibration) != ESP_OK) {
         return httpd_resp_send_err(request, HTTPD_500_INTERNAL_SERVER_ERROR, "Could not save calibration.");
     }
-    return httpd_resp_sendstr(request, "Calibration saved. The next reading will use the new gains.");
+    return httpd_resp_sendstr(request, "Calibration saved. The next reading will use the new values.");
 }
 
 void dashboard_start(void)
@@ -81,8 +79,8 @@ void dashboard_start(void)
     const httpd_uri_t routes[] = {
         {.uri = "/", .method = HTTP_GET, .handler = show_dashboard},
         {.uri = "/api/reading", .method = HTTP_GET, .handler = send_reading},
-        {.uri = "/api/calibration", .method = HTTP_GET, .handler = send_gains},
-        {.uri = "/api/calibration", .method = HTTP_PUT, .handler = save_gains},
+        {.uri = "/api/calibration", .method = HTTP_GET, .handler = send_calibration},
+        {.uri = "/api/calibration", .method = HTTP_PUT, .handler = save_calibration},
     };
     for (size_t index = 0; index < sizeof(routes) / sizeof(routes[0]); ++index) {
         ESP_ERROR_CHECK(httpd_register_uri_handler(server, &routes[index]));

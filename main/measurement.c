@@ -55,8 +55,8 @@ static void measurement_task(void *arg)
     TickType_t next = xTaskGetTickCount();
     bool identified = false;
     while (true) {
-        double voltage_gain, current_gain;
-        measurement_t sample = {.session = meter_measurement_settings(&voltage_gain, &current_gain)};
+        meter_calibration_t calibration;
+        measurement_t sample = {.session = meter_measurement_settings(&calibration)};
         esp_err_t result = ESP_OK;
         if (!identified) {
             uint16_t manufacturer, die;
@@ -76,8 +76,8 @@ static void measurement_task(void *arg)
             result = take_reading(&sample);
         }
         if (result == ESP_OK) {
-            sample.voltage *= voltage_gain;
-            sample.current *= current_gain;
+            sample.voltage = sample.voltage * calibration.voltage_gain + calibration.voltage_offset;
+            sample.current = sample.current * calibration.current_gain + calibration.current_offset;
             sample.power = sample.voltage * sample.current;
             if (isfinite(sample.voltage) && isfinite(sample.current) && isfinite(sample.power)) {
                 meter_submit_measurement(&sample);

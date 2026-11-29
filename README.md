@@ -21,11 +21,11 @@ The table gives the digital connections. Use the INA226 module documentation for
 3. Select **Test and save**. The meter checks both connections before saving. Wait for **Setup successful**, then reconnect to your normal Wi-Fi when the setup network closes. If a check fails, the portal stays open and identifies the failed connection.
 4. Hold **BOOT** for three seconds while the meter is running to reopen setup. Re-enter the Wi-Fi and MQTT passwords when saving changes.
 
-For calibration, compare the reported readings with your reference meter and adjust **Voltage gain** and **Current gain** on the same setup screen. Both start at `1.0`. Power is calculated from the corrected voltage and current.
+For calibration, compare the reported readings with your reference meter and adjust the voltage and current gains and offsets. Gains start at `1.0` and offsets at `0.0`. The meter applies each correction as `measured × gain + offset`. Power is calculated from the corrected voltage and current.
 
 ## 📡 Read measurements
 
-Open the meter’s LAN address in your browser to see the latest voltage, current, and power. The USB serial log shows the LAN address when Wi-Fi connects. Use the page’s **Calibration** form to change the gains during normal operation. Changes are saved across restarts.
+Open the meter’s LAN address in your browser to see the latest voltage, current, and power. The USB serial log shows the LAN address when Wi-Fi connects. Use the page’s **Calibration** form to change the gains and offsets during normal operation. Changes are saved across restarts.
 
 Subscribe to `solar-power-meter/telemetry` on your broker, or to the topic you chose in setup. Each message contains volts, amps, and watts from one measurement cycle.
 

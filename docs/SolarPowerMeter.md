@@ -45,8 +45,9 @@ In the following chapters, each identified requirement is approved and required.
 | FR-MEAS-01 | The meter shall obtain bus voltage and shunt voltage from the INA226 for each telemetry measurement cycle. | **Target.** Apply a stable bus voltage and shunt drop. Observe a reading for both inputs in one cycle. An incomplete read fails the contract. |
 | FR-MEAS-02 | Before applying calibration corrections, the meter shall calculate current from the measured shunt drop using the nominal 1.5 mΩ shunt resistance. | **Host.** Supply a 15 mV shunt drop. Expect a nominal current of 10 A before output rounding. |
 | FR-MEAS-03 | The meter shall compute instantaneous power from the reported voltage multiplied by the reported current from the same cycle. **Derived.** | **Host.** Supply reported values of 27 V and 10 A in the same cycle. Expect 270 W. A value calculated using either input from an earlier cycle fails. |
-| FR-MEAS-04 | The meter shall multiply the measured bus voltage by the saved voltage gain to obtain the reported voltage. The gain defaults to `1.0`. | **Host.** With a measured bus voltage of 25 V, expect 25 V at the default gain and 27 V at gain `1.08`, before output rounding. |
-| FR-MEAS-05 | The meter shall multiply the nominal current by the saved current gain to obtain the reported current. The gain defaults to `1.0`. | **Host.** With a nominal current of 10 A, expect 10 A at the default gain and 9.5 A at gain `0.95`, before output rounding. |
+| FR-MEAS-04 | The meter shall multiply the measured bus voltage by the saved voltage gain before applying the voltage offset. The gain defaults to `1.0`. | **Host.** With a measured bus voltage of 25 V, expect 25 V at the default gain and 27 V at gain `1.08`, before output rounding. |
+| FR-MEAS-05 | The meter shall multiply the nominal current by the saved current gain before applying the current offset. The gain defaults to `1.0`. | **Host.** With a nominal current of 10 A, expect 10 A at the default gain and 9.5 A at gain `0.95`, before applying the offset and before output rounding. |
+| FR-MEAS-06 | The meter shall add the saved voltage offset in volts and current offset in amperes after applying the respective gains. Each offset defaults to zero and accepts any finite signed decimal. | **Host.** Given 25 V and 10 A before correction, gains of 1.08 and 0.95, and offsets of +0.2 V and −0.1 A, expect 27.2 V, 9.4 A, and 255.68 W. Load settings saved by the gain-only firmware and verify existing gains and network settings remain and both offsets are zero. |
 | FR-PUB-01 | In normal operation with a working sensor and MQTT connection, the meter shall schedule one telemetry publish every five seconds. | **Bench.** With stable input and a connected subscriber, verify the five-second firmware schedule and capture successive arrivals to confirm regular publication. Individual arrival intervals have no strict tolerance. |
 | FR-PUB-02 | The meter shall skip telemetry for any cycle in which the INA226 read fails. | **Bench.** Induce a sensor read failure with MQTT connected. Observe a gap for the affected interval. A zero, partial, or reused reading for that interval fails. |
 | FR-PUB-03 | The meter shall retry a failed INA226 read at the next five-second interval. | **Bench.** Clear an induced sensor fault before the next scheduled interval. Observe a fresh read and valid telemetry at that interval. |
@@ -62,8 +63,8 @@ In the following chapters, each identified requirement is approved and required.
 | Online | Either connection is lost | Connecting | Reconnect automatically (FR-NET-01). |
 | Online | INA226 read fails | Online | Skip, log, and retry the measurement (FR-PUB-02, FR-LOG-01, FR-PUB-03). |
 | Connecting or Online | GPIO9 held for three seconds while firmware runs | Setup | Switch directly to the captive portal (FR-SET-02). |
-| Setup | Settings submitted with valid gains | Validating setup | Keep the portal available while trying candidate settings (FR-SET-04). |
-| Setup | Settings submitted with an invalid gain | Setup | Show a field error and preserve saved settings (FR-CFG-05 and FR-CFG-06). |
+| Setup | Settings submitted with valid calibration values | Validating setup | Keep the portal available while trying candidate settings (FR-SET-04). |
+| Setup | Settings submitted with an invalid calibration value | Setup | Show a field error and preserve saved settings (FR-CFG-05 and FR-CFG-06). |
 | Validating setup | Candidate Wi-Fi and MQTT connect and settings are saved | Setup complete | Show explicit success in the captive portal (FR-CFG-03 and FR-SET-05). |
 | Setup complete | Confirmation display period ends | Online | Close setup and start publishing (FR-SET-05 and FR-PUB-01). |
 | Validating setup | Candidate connection fails or reaches its deadline | Setup | Show the failing connection and preserve saved settings (FR-SET-06 through FR-SET-09, FR-CFG-03). |
@@ -104,7 +105,7 @@ A GPIO9 hold while Setup or Validating setup is active requires no mode change. 
 | ID | Requirement | Verification contract |
 | --- | --- | --- |
 | FR-WEB-01 | The meter shall serve a browser page at its LAN address that shows the latest successful voltage, current, and power reading and its age. | **Bench.** Open the meter’s LAN address and vary the sensor input. Observe that the values refresh without reloading the page and continue to update when the MQTT broker is unavailable. |
-| FR-WEB-02 | The LAN page shall let the operator edit and save the same voltage and current gains used by the setup portal. | **Bench.** Open the meter’s LAN page, save valid gains, and verify the next measurement uses them. Restart and confirm both saved values persist. Submit an invalid gain and confirm the saved values are preserved. |
+| FR-WEB-02 | The LAN page shall let the operator edit and save the same voltage and current gains and offsets used by the setup portal. | **Bench.** Open the meter’s LAN page, save valid calibration values, and verify the next measurement uses them. Restart and confirm all four values persist. Submit an invalid value and confirm the saved calibration is preserved. |
 
 ## Part C — Foundation and transport (L0)
 
@@ -129,6 +130,8 @@ A GPIO9 hold while Setup or Validating setup is active requires no mode change. 
 | MQTT topic | Select the telemetry topic | `solar-power-meter/telemetry` |
 | Voltage gain | Multiply the measured bus voltage by this dimensionless factor. Accept finite decimals greater than zero. | `1.0` |
 | Current gain | Multiply the nominal current by this dimensionless factor. Accept finite decimals greater than zero. | `1.0` |
+| Voltage offset | Add a signed offset in volts after applying the voltage gain | `0.0` |
+| Current offset | Add a signed offset in amperes after applying the current gain | `0.0` |
 
 The agreed security profile is a local broker and a temporary open setup network with no portal login.
 
@@ -137,9 +140,9 @@ The agreed security profile is a local broker and a temporary open setup network
 | FR-CFG-01 | The meter shall retain the active settings when Setup is opened before replacements are submitted. | **Target.** Save working settings, reopen Setup, then power-cycle without submitting. The original settings remain usable. |
 | FR-CFG-02 | The meter shall persist saved settings and reuse them on restart. | **Bench.** Save a working configuration, remove power, then restore it. Observe reconnection using the saved network, broker credentials, and topic without repeating setup. |
 | FR-CFG-03 | The meter shall save submitted settings only after connecting to both Wi-Fi and MQTT with those settings. | **Bench.** Begin with saved working settings. Submit a candidate that fails at Wi-Fi, then one that fails at MQTT. Restart after each attempt and confirm the prior settings still work. Submit a working candidate with a different topic, restart, and confirm it is now used. |
-| FR-CFG-04 | The meter shall let the operator edit and save voltage gain and current gain on the same captive portal form as Wi-Fi and MQTT settings. | **Bench.** Edit both gains on the configuration form and save with working network settings. With steady sensor input, observe that telemetry reflects both gains. Restart and verify that telemetry still reflects them and both saved gains are available for editing. |
-| FR-CFG-05 | The captive portal shall accept only finite decimal gains greater than zero and identify each invalid gain field on submission. | **Bench.** Submit a positive decimal in both fields and verify validation proceeds. For each field, submit zero, a negative value, nonnumeric text, and a non-finite value. Verify the portal stays open and marks the invalid field. |
-| FR-CFG-06 | The meter shall preserve the saved configuration if either submitted gain is invalid. | **Bench.** Start with a saved working configuration. Submit an invalid gain along with a different MQTT topic. Restart and verify the previous gains and topic are still in use. |
+| FR-CFG-04 | The meter shall let the operator edit and save both gains and both offsets on the same captive portal form as Wi-Fi and MQTT settings. | **Bench.** Edit all calibration values on the configuration form and save with working network settings. With steady sensor input, observe that telemetry reflects the calibration. Restart and verify that telemetry still reflects them and all saved calibration values are available for editing. |
+| FR-CFG-05 | The captive portal shall accept only finite decimal gains greater than zero and finite signed offsets and identify invalid fields on submission. | **Bench.** Submit a positive decimal in both fields and verify validation proceeds. For each field, submit zero, a negative value, nonnumeric text, and a non-finite value. Verify the portal stays open and marks the invalid field. |
+| FR-CFG-06 | The meter shall preserve the saved configuration if any submitted calibration value is invalid. | **Bench.** Start with a saved working configuration. Submit an invalid gain along with a different MQTT topic. Restart and verify the previous gains and topic are still in use. |
 | FR-SEC-01 | The setup access point shall allow association without a Wi-Fi password. | **Bench.** Start Setup and join the access point from a client with no saved setup credentials. A password prompt fails. |
 | FR-SEC-02 | The captive portal shall allow access to the configuration form without a portal login. | **Bench.** Open the form from a newly joined client. A portal login prompt fails. |
 

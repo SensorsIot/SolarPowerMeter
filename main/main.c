@@ -1,4 +1,5 @@
 #include <stdatomic.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <string.h>
 #include "driver/gpio.h"
@@ -20,8 +21,7 @@ static const char *TAG = "SolarPowerMeter";
 static const meter_config_t defaults = {
     .topic = "solar-power-meter/telemetry",
     .port = 1883,
-    .voltage_gain = 1.0,
-    .current_gain = 1.0,
+    .calibration = {.voltage_gain = 1.0, .current_gain = 1.0},
 };
 static meter_config_t saved;
 static meter_config_t candidate;
@@ -43,11 +43,10 @@ static bool has_reading;
 
 typedef enum { SETUP, CHECK_WIFI, CHECK_MQTT, SETUP_COMPLETE, RUN } meter_mode_t;
 
-unsigned meter_measurement_settings(double *voltage_gain, double *current_gain)
+unsigned meter_measurement_settings(meter_calibration_t *calibration)
 {
     xSemaphoreTake(calibration_lock, portMAX_DELAY);
-    *voltage_gain = saved.voltage_gain;
-    *current_gain = saved.current_gain;
+    *calibration = saved.calibration;
     unsigned session = atomic_load(&mqtt_session);
     xSemaphoreGive(calibration_lock);
     return session;
@@ -73,19 +72,17 @@ bool meter_latest_reading(measurement_t *reading, unsigned *age_seconds)
     return available;
 }
 
-esp_err_t meter_save_gains(double voltage_gain, double current_gain)
+esp_err_t meter_save_calibration(const meter_calibration_t *calibration)
 {
     xSemaphoreTake(calibration_lock, portMAX_DELAY);
     meter_config_t updated = saved;
-    updated.voltage_gain = voltage_gain;
-    updated.current_gain = current_gain;
+    updated.calibration = *calibration;
     esp_err_t result = nvs_set_blob(storage, "settings", &updated, sizeof(updated));
     if (result == ESP_OK) {
         result = nvs_commit(storage);
     }
     if (result == ESP_OK) {
-        saved.voltage_gain = voltage_gain;
-        saved.current_gain = current_gain;
+        saved.calibration = *calibration;
         atomic_fetch_add(&mqtt_session, 1);
     }
     xSemaphoreGive(calibration_lock);
@@ -250,8 +247,14 @@ void app_main(void)
     ESP_ERROR_CHECK(nvs_flash_init());
     ESP_ERROR_CHECK(nvs_open("solar_meter", NVS_READWRITE, &storage));
     size_t size = sizeof(saved);
-    if (nvs_get_blob(storage, "settings", &saved, &size) != ESP_OK || size != sizeof(saved)) {
+    // The previous layout ended immediately before the two offset fields.
+    const size_t legacy_size = offsetof(meter_config_t, calibration.voltage_offset);
+    if (nvs_get_blob(storage, "settings", &saved, &size) != ESP_OK ||
+        (size != sizeof(saved) && size != legacy_size)) {
         saved = defaults;
+    } else if (size == legacy_size) {
+        saved.calibration.voltage_offset = 0.0;
+        saved.calibration.current_offset = 0.0;
     }
 
     readings = xQueueCreate(1, sizeof(measurement_t));
