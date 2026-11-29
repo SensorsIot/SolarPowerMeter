@@ -197,6 +197,17 @@ static esp_err_t send_page(httpd_req_t *request)
     return httpd_resp_sendstr(request, portal_html_start);
 }
 
+static esp_err_t accept_setup_client(httpd_handle_t handle, int socket_fd)
+{
+    struct sockaddr_in local;
+    socklen_t length = sizeof(local);
+    if (getsockname(socket_fd, (struct sockaddr *)&local, &length) != 0 ||
+        local.sin_family != AF_INET || local.sin_addr.s_addr != inet_addr("192.168.20.1")) {
+        return ESP_FAIL;
+    }
+    return ESP_OK;
+}
+
 static size_t dns_response(uint8_t *packet, size_t length)
 {
     if (length < 17 || packet[2] & 0xf8 || packet[4] != 0 || packet[5] != 1) return 0;
@@ -271,6 +282,7 @@ void portal_start(const meter_config_t *saved)
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
     config.stack_size = 6144;
     config.uri_match_fn = httpd_uri_match_wildcard;
+    config.open_fn = accept_setup_client;
     ESP_ERROR_CHECK(httpd_start(&server, &config));
     const httpd_uri_t routes[] = {
         {.uri = "/settings", .method = HTTP_GET, .handler = send_settings},

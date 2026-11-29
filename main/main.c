@@ -234,8 +234,9 @@ void app_main(void)
     ap_ip.gw = ap_ip.ip;
     IP4_ADDR(&ap_ip.netmask, 255, 255, 255, 0);
     ESP_ERROR_CHECK(esp_netif_set_ip_info(ap, &ap_ip));
-    const esp_netif_dns_info_t ap_dns = {.ip = {.type = ESP_IPADDR_TYPE_V4, .u_addr.ip4 = ap_ip.ip}};
+    esp_netif_dns_info_t ap_dns = {.ip = {.type = ESP_IPADDR_TYPE_V4, .u_addr.ip4 = ap_ip.ip}};
     ESP_ERROR_CHECK(esp_netif_set_dns_info(ap, ESP_NETIF_DNS_MAIN, &ap_dns));
+    ESP_ERROR_CHECK(esp_netif_dhcps_start(ap));
     ESP_ERROR_CHECK(esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, wifi_event, NULL));
     ESP_ERROR_CHECK(esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, wifi_event, NULL));
     wifi_init_config_t wifi_init = WIFI_INIT_CONFIG_DEFAULT();
@@ -267,6 +268,7 @@ void app_main(void)
         case SETUP:
             if (portal_take_submission(&candidate)) {
                 attempt_started = xTaskGetTickCount();
+                last_retry = attempt_started;
                 portal_set_status("Testing Wi-Fi…");
                 if (start_wifi(&candidate) == ESP_OK) {
                     mode = CHECK_WIFI;
@@ -288,6 +290,9 @@ void app_main(void)
             } else if (atomic_load(&wifi_rejected) || now - attempt_started >= pdMS_TO_TICKS(30000)) {
                 validation_failed("Wi-Fi connection failed. Check the network name and password.");
                 mode = SETUP;
+            } else if (now - last_retry >= retry_interval) {
+                esp_wifi_connect();
+                last_retry = now;
             }
             break;
         case CHECK_MQTT:
