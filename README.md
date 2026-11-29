@@ -6,6 +6,8 @@ SolarPowerMeter uses a Waveshare ESP32-C3-Zero and an INA226 to measure a solar 
 
 ## 🔌 Hardware
 
+![SolarPowerMeter wiring diagram showing the chargers, battery, external shunt, INA226, and ESP32-C3](docs/download.svg)
+
 | Component | Connection |
 | --- | --- |
 | Waveshare ESP32-C3-Zero | USB for power and flashing during setup |
