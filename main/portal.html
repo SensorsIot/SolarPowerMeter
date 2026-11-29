@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SolarPowerMeter setup</title>
+<style>
+  body { font: 1rem system-ui, sans-serif; margin: 2rem auto; max-width: 32rem; padding: 0 1rem; }
+  fieldset { margin: 1rem 0; border: 1px solid #888; border-radius: .5rem; }
+  label { display: block; margin: .6rem 0; }
+  input { display: block; box-sizing: border-box; width: 100%; font: inherit; padding: .35rem; }
+  button { font: inherit; padding: .5rem 1rem; }
+  small { display: block; }
+</style>
+<h1>SolarPowerMeter setup</h1>
+<form id="settings" autocomplete="off" action="/settings" method="post">
+  <fieldset><legend>Wi-Fi</legend>
+    <label>Network name <input name="ssid" maxlength="32" required></label>
+    <label>Password <input name="wifi_password" type="password" maxlength="64"></label>
+  </fieldset>
+  <fieldset><legend>MQTT</legend>
+    <label>Broker hostname or IPv4 address <input name="broker" maxlength="253" required></label>
+    <label>Port <input name="port" type="number" min="1" max="65535" placeholder="1883"></label>
+    <label>Username <input name="mqtt_user" maxlength="128"></label>
+    <label>Password <input name="mqtt_password" type="password" maxlength="128"></label>
+    <label>Topic <input name="topic" maxlength="128" required></label>
+  </fieldset>
+  <small>Leave password fields blank to use an open Wi-Fi network or connect to MQTT without a password. Re-enter saved passwords to keep them.</small>
+  <fieldset><legend>Calibration</legend>
+    <label>Voltage gain <input name="voltage_gain" type="number" step="any" required></label>
+    <label>Current gain <input name="current_gain" type="number" step="any" required></label>
+  </fieldset>
+  <button id="save">Test and save</button>
+</form>
+<p id="status" role="status"></p>
+<script>
+const form = document.getElementById('settings');
+const statusLine = document.getElementById('status');
+const save = document.getElementById('save');
+fetch('/settings').then(response => response.text()).then(settings => {
+  for (const [name, value] of new URLSearchParams(settings)) form.elements[name].value = value;
+});
+form.addEventListener('submit', async event => {
+  event.preventDefault();
+  save.disabled = true;
+  statusLine.textContent = 'Submitting settings…';
+  try {
+    const response = await fetch('/settings', {method: 'POST', body: new URLSearchParams(new FormData(form))});
+    statusLine.textContent = await response.text();
+    if (!response.ok) return;
+    for (;;) {
+      await new Promise(resolve => setTimeout(resolve, 750));
+      const state = await fetch('/status', {cache: 'no-store'});
+      statusLine.textContent = await state.text();
+      if (state.status !== 202) break;
+    }
+  } catch {
+    statusLine.textContent = 'Setup connection closed. If validation succeeded, the meter is now publishing.';
+  } finally {
+    save.disabled = false;
+  }
+});
+</script>
+</html>
