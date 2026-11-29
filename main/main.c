@@ -288,6 +288,9 @@ void app_main(void)
     ESP_ERROR_CHECK(esp_wifi_set_storage(WIFI_STORAGE_RAM));
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
     ESP_ERROR_CHECK(esp_wifi_start());
+    // Keep the mains/USB-powered meter listening for access point beacons.
+    ESP_ERROR_CHECK(esp_wifi_set_ps(WIFI_PS_NONE));
+    ESP_ERROR_CHECK(esp_wifi_set_bandwidth(WIFI_IF_STA, WIFI_BW20));
 
     measurement_start();
     ESP_ERROR_CHECK(xTaskCreate(publish_task, "publish", 4096, NULL, 4, NULL) == pdPASS

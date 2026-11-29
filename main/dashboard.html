@@ -70,10 +70,13 @@ async function refresh() {
 }
 refresh();
 
-fetch('/api/calibration').then(response => {
+async function loadCalibration() {
+  const response = await fetch('/api/calibration', {cache: 'no-store', signal: AbortSignal.timeout(4000)});
   if (!response.ok) throw new Error();
   return response.json();
-}).then(calibration => {
+}
+
+loadCalibration().then(calibration => {
   for (const [field, value] of Object.entries(calibration)) form.elements[field].value = value;
   save.disabled = false;
 }).catch(() => { saveStatus.textContent = 'Could not load the saved calibration. Reload the page to try again.'; });
@@ -81,13 +84,23 @@ fetch('/api/calibration').then(response => {
 form.addEventListener('submit', async event => {
   event.preventDefault();
   save.disabled = true;
+  saveStatus.textContent = 'Saving calibration…';
+  const fields = new URLSearchParams(new FormData(form));
   try {
     const response = await fetch('/api/calibration', {
-      method: 'PUT', body: new URLSearchParams(new FormData(form))
+      method: 'PUT', body: fields, signal: AbortSignal.timeout(6000)
     });
     saveStatus.textContent = await response.text();
   } catch {
-    saveStatus.textContent = 'Could not reach the meter. Check the connection and try again.';
+    try {
+      const stored = await loadCalibration();
+      const matches = [...fields].every(([key, value]) => stored[key] === Number(value));
+      saveStatus.textContent = matches
+        ? 'Calibration saved.'
+        : 'Could not confirm the save. Check the connection and try again.';
+    } catch {
+      saveStatus.textContent = 'Could not confirm the save. Check the connection and try again.';
+    }
   } finally {
     save.disabled = false;
   }
