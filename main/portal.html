@@ -43,20 +43,33 @@ form.addEventListener('submit', async event => {
   event.preventDefault();
   save.disabled = true;
   statusLine.textContent = 'Submitting settings…';
+  let completed = false;
+  let accepted = false;
   try {
     const response = await fetch('/settings', {method: 'POST', body: new URLSearchParams(new FormData(form))});
     statusLine.textContent = await response.text();
     if (!response.ok) return;
+    accepted = true;
+    const deadline = Date.now() + 55000;
     for (;;) {
       await new Promise(resolve => setTimeout(resolve, 750));
-      const state = await fetch('/status', {cache: 'no-store'});
+      let state;
+      try {
+        state = await fetch('/status', {cache: 'no-store', signal: AbortSignal.timeout(2500)});
+      } catch (error) {
+        if (Date.now() >= deadline) throw error;
+        continue;
+      }
       statusLine.textContent = await state.text();
+      completed = state.headers.get('X-Setup-Succeeded') === '1';
       if (state.status !== 202) break;
     }
   } catch {
-    statusLine.textContent = 'Setup connection closed. If validation succeeded, the meter is now publishing.';
+    statusLine.textContent = accepted
+      ? 'Lost contact with the setup screen before confirmation. If the setup network is still visible, reconnect and reopen the page.'
+      : 'The setup request was interrupted. Reconnect to the setup network and try again.';
   } finally {
-    save.disabled = false;
+    save.disabled = completed;
   }
 });
 </script>

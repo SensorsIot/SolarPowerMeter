@@ -33,5 +33,6 @@ void portal_stop(void);
 bool portal_take_submission(meter_config_t *candidate);
 void portal_set_status(const char *status);
 void portal_validation_finished(const char *status);
+void portal_validation_succeeded(void);
 
 #endif

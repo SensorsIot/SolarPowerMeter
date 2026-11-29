@@ -38,7 +38,7 @@ static atomic_bool mqtt_rejected;
 static atomic_uint mqtt_session = 1;
 static bool publish_enabled;
 
-typedef enum { SETUP, CHECK_WIFI, CHECK_MQTT, RUN } meter_mode_t;
+typedef enum { SETUP, CHECK_WIFI, CHECK_MQTT, SETUP_COMPLETE, RUN } meter_mode_t;
 
 unsigned meter_measurement_settings(double *voltage_gain, double *current_gain)
 {
@@ -316,13 +316,20 @@ void app_main(void)
                 saved = candidate;
                 xSemaphoreGive(calibration_lock);
                 xSemaphoreGive(runtime_lock);
+                portal_validation_succeeded();
+                attempt_started = xTaskGetTickCount();
+                mode = SETUP_COMPLETE;
+            } else if (atomic_load(&mqtt_rejected) || now - attempt_started >= pdMS_TO_TICKS(15000)) {
+                validation_failed("MQTT connection failed. Check the broker, port, and credentials.");
+                mode = SETUP;
+            }
+            break;
+        case SETUP_COMPLETE:
+            if (now - attempt_started >= pdMS_TO_TICKS(12000)) {
                 portal_stop();
                 ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
                 last_retry = xTaskGetTickCount() - retry_interval;
                 mode = RUN;
-            } else if (atomic_load(&mqtt_rejected) || now - attempt_started >= pdMS_TO_TICKS(15000)) {
-                validation_failed("MQTT connection failed. Check the broker, port, and credentials.");
-                mode = SETUP;
             }
             break;
         case RUN:

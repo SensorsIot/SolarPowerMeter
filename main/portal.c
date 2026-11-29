@@ -21,6 +21,7 @@ static httpd_handle_t server;
 static QueueHandle_t submissions;
 static meter_config_t origin;
 static atomic_bool busy;
+static atomic_bool succeeded;
 static atomic_bool dns_active;
 static atomic_bool dns_running;
 static _Atomic(const char *) status_text;
@@ -181,7 +182,11 @@ static esp_err_t send_settings(httpd_req_t *request)
 static esp_err_t send_status(httpd_req_t *request)
 {
     httpd_resp_set_hdr(request, "Cache-Control", "no-store");
-    if (atomic_load(&busy)) httpd_resp_set_status(request, "202 Accepted");
+    if (atomic_load(&succeeded)) {
+        httpd_resp_set_hdr(request, "X-Setup-Succeeded", "1");
+    } else if (atomic_load(&busy)) {
+        httpd_resp_set_status(request, "202 Accepted");
+    }
     httpd_resp_set_type(request, "text/plain; charset=utf-8");
     return httpd_resp_sendstr(request, atomic_load(&status_text));
 }
@@ -280,6 +285,7 @@ void portal_start(const meter_config_t *saved)
     ESP_ERROR_CHECK(submissions ? ESP_OK : ESP_ERR_NO_MEM);
     xQueueReset(submissions);
     atomic_store(&busy, false);
+    atomic_store(&succeeded, false);
     atomic_store(&status_text, "");
 
     wifi_config_t ap = {
@@ -332,4 +338,11 @@ void portal_validation_finished(const char *status)
 {
     portal_set_status(status);
     atomic_store(&busy, false);
+}
+
+void portal_validation_succeeded(void)
+{
+    portal_set_status("Setup successful. Wi-Fi and MQTT connected, and your settings were saved. "
+                      "Reconnect to your normal Wi-Fi when the setup network closes.");
+    atomic_store(&succeeded, true);
 }
