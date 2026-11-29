@@ -18,7 +18,7 @@ The table gives the digital connections. Use the INA226 module documentation for
 
 1. On first boot, join **SolarPowerMeter Setup**. Open the captive portal or navigate to `http://192.168.20.1/`.
 2. Enter your Wi-Fi network and broker details. The MQTT port defaults to `1883`, and the topic defaults to `solar-power-meter/telemetry`.
-3. Select **Test and save**. The meter checks both connections before saving. If a check fails, the portal stays open and identifies the failed connection.
+3. Select **Test and save**. The meter checks both connections before saving. Wait for **Setup successful**, then reconnect to your normal Wi-Fi when the setup network closes. If a check fails, the portal stays open and identifies the failed connection.
 4. Hold **BOOT** for three seconds while the meter is running to reopen setup. Re-enter the Wi-Fi and MQTT passwords when saving changes.
 
 For calibration, compare the reported readings with your reference meter and adjust **Voltage gain** and **Current gain** on the same setup screen. Both start at `1.0`. Power is calculated from the corrected voltage and current.

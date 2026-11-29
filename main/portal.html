@@ -39,6 +39,12 @@ const save = document.getElementById('save');
 fetch('/settings').then(response => response.text()).then(settings => {
   for (const [name, value] of new URLSearchParams(settings)) form.elements[name].value = value;
 });
+fetch('/status', {cache: 'no-store'}).then(async response => {
+  if (response.headers.get('X-Setup-Succeeded') === '1') {
+    statusLine.textContent = await response.text();
+    save.disabled = true;
+  }
+}).catch(() => {});
 form.addEventListener('submit', async event => {
   event.preventDefault();
   save.disabled = true;

@@ -64,7 +64,8 @@ In the following chapters, each identified requirement is approved and required.
 | Connecting or Online | GPIO9 held for three seconds while firmware runs | Setup | Switch directly to the captive portal (FR-SET-02). |
 | Setup | Settings submitted with valid gains | Validating setup | Keep the portal available while trying candidate settings (FR-SET-04). |
 | Setup | Settings submitted with an invalid gain | Setup | Show a field error and preserve saved settings (FR-CFG-05 and FR-CFG-06). |
-| Validating setup | Candidate Wi-Fi and MQTT connect | Online | Save the candidate settings, close setup, and start publishing (FR-CFG-03, FR-SET-05, FR-PUB-01). |
+| Validating setup | Candidate Wi-Fi and MQTT connect and settings are saved | Setup complete | Show explicit success in the captive portal (FR-CFG-03 and FR-SET-05). |
+| Setup complete | Confirmation display period ends | Online | Close setup and start publishing (FR-SET-05 and FR-PUB-01). |
 | Validating setup | Candidate connection fails or reaches its deadline | Setup | Show the failing connection and preserve saved settings (FR-SET-06 through FR-SET-09, FR-CFG-03). |
 
 A GPIO9 hold while Setup or Validating setup is active requires no mode change. Any hardware reset returns the board to Boot when GPIO9 is released. Holding GPIO9 low across reset can enter the ESP32-C3 ROM bootloader.
@@ -79,7 +80,7 @@ A GPIO9 hold while Setup or Validating setup is active requires no mode change. 
 | FR-SET-02 | Holding GPIO9 for three seconds while the firmware is running shall switch the meter directly into Setup. | **Target.** Hold BOOT during operation, repeating with Wi-Fi and MQTT disconnected. The setup network and form become available without a hardware reset. Timing tolerance is pending in §4. |
 | FR-SET-03 | The captive portal shall accept the configuration fields listed in §10. | **Bench.** Open the form and enter values for all listed fields. Each field is available for entry. |
 | FR-SET-04 | The meter shall keep the captive portal available while testing candidate Wi-Fi and MQTT settings. | **Bench.** Submit settings with the broker response delayed. Confirm the setup network and portal remain available while validation is in progress. |
-| FR-SET-05 | After both candidate connections succeed and the settings are saved, the meter shall close the captive portal. | **Bench.** Submit working settings. Observe Wi-Fi and MQTT connect, the setup network close, and telemetry arrive on the configured topic. |
+| FR-SET-05 | After both candidate connections succeed and the settings are saved, the meter shall show explicit success in the captive portal before closing the setup network. | **Bench.** Submit working settings. Observe the success message confirming the connections and save. Then observe the setup network close and telemetry arrive on the configured topic. |
 | FR-SET-06 | If either candidate connection fails, the portal shall remain open and identify the failing connection. | **Bench.** Submit an invalid Wi-Fi password, then valid Wi-Fi with invalid broker credentials. In each case, observe that setup stays open and identifies Wi-Fi or MQTT respectively. |
 | FR-SET-07 | The portal shall time out candidate Wi-Fi validation after at most 30 seconds from the start of the Wi-Fi attempt. | **Bench.** Submit settings for an unavailable network. Capture the attempt start and Wi-Fi timeout. The deadline is 30 seconds. |
 | FR-SET-08 | After candidate Wi-Fi connects, the portal shall allow at most 15 seconds from the start of the candidate MQTT attempt for the broker connection. | **Bench.** Use valid Wi-Fi and a broker endpoint that does not respond. Capture the MQTT attempt start and timeout. The deadline is 15 seconds. |
