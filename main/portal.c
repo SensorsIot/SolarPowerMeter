@@ -199,13 +199,24 @@ static esp_err_t send_page(httpd_req_t *request)
 
 static esp_err_t accept_setup_client(httpd_handle_t handle, int socket_fd)
 {
-    struct sockaddr_in local;
+    struct sockaddr_storage local;
     socklen_t length = sizeof(local);
-    if (getsockname(socket_fd, (struct sockaddr *)&local, &length) != 0 ||
-        local.sin_family != AF_INET || local.sin_addr.s_addr != inet_addr("192.168.20.1")) {
+    if (getsockname(socket_fd, (struct sockaddr *)&local, &length) != 0) {
         return ESP_FAIL;
     }
-    return ESP_OK;
+    uint32_t address = inet_addr("192.168.20.1");
+    if (local.ss_family == AF_INET) {
+        return ((struct sockaddr_in *)&local)->sin_addr.s_addr == address ? ESP_OK : ESP_FAIL;
+    }
+#if CONFIG_LWIP_IPV6
+    if (local.ss_family == AF_INET6) {
+        const struct in6_addr *ip = &((struct sockaddr_in6 *)&local)->sin6_addr;
+        if (IN6_IS_ADDR_V4MAPPED(ip) && !memcmp(&ip->s6_addr[12], &address, sizeof(address))) {
+            return ESP_OK;
+        }
+    }
+#endif
+    return ESP_FAIL;
 }
 
 static size_t dns_response(uint8_t *packet, size_t length)
